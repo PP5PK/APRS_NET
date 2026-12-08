@@ -190,6 +190,7 @@ cd /opt/APRS_NET && sudo git pull && sudo bash install.sh
 ```
 
 Options: `--dir DIR` (install elsewhere), `--no-deps` (skip dependency install),
+`--web` (let the web server read the data, see below),
 `--db-update` (pull the latest database from radioid.net via `update_db.sh`
 instead of building from the committed CSV), `--no-start`, `-y` (no prompt),
 `-n/--dry-run`.
@@ -199,6 +200,110 @@ instead of building from the committed CSV), `--no-start`, `-y` (no prompt),
 > only shows `mode change`, that is just a file-permission difference — clear it
 > once with `git config core.fileMode false`, then `git checkout -- . && git
 > pull`.
+
+### Showing the data on a web page (optional)
+
+The participants page (`website/aprsnet_participants.php`) reads the bot database,
+the name database and the generated certificates straight from
+`/var/lib/pktnet`. That folder belongs to the `pktnet` user, so the web server
+(Apache runs as `www-data` on Debian/Raspberry Pi OS) must be allowed to read it.
+The installer can do this for you: `sudo bash install.sh --web` (on a fresh
+install or on a re-run; use `--dry-run` to preview). Or run the commands by hand
+on the machine that serves the page:
+
+```bash
+sudo chmod -R g+rX /var/lib/pktnet      # let the group read the bot data
+sudo usermod -aG pktnet www-data        # add the web server user to the pktnet group
+sudo systemctl restart apache2          # a restart is needed to pick up the new group
+```
+
+> This gives read access to the check-in database and the certificates to
+> everything that runs as `www-data` on that machine, so only do it on a host
+> you control. If the page is served from a different machine, copy the PDFs
+> there instead (see `website/Instructions.txt`).
+
+### Publishing the website with Apache and SSL (optional)
+
+The `website/` folder is a ready-to-serve site (`index.html` plus the PKTNET
+participants page `aprsnet_participants.php`). The steps below publish it with
+Apache and a free Let's Encrypt certificate. They assume Debian / Raspberry Pi OS,
+that the site and the bot run on the **same server**, and that you replace
+`example.net` and `mysite` with your own domain and folder name.
+
+**Before you start:** the domain's DNS `A` (and `AAAA`, if you use IPv6) record must
+already point to this server, and ports 80 and 443 must be open in your firewall
+and router. Certbot validates the domain over port 80.
+
+**1. Install the web stack**
+
+```bash
+sudo apt install apache2 libapache2-mod-php php-sqlite3 certbot python3-certbot-apache
+```
+
+**2. Copy the site into Apache's folder** (copy, don't move, so the git clone
+stays intact and `git pull` keeps working)
+
+```bash
+sudo mkdir -p /var/www/html/mysite
+sudo cp -r /opt/APRS_NET/website/. /var/www/html/mysite/
+sudo chown -R www-data:www-data /var/www/html/mysite
+```
+
+Open `/var/www/html/mysite/aprsnet_participants.php` and adjust the
+configuration block at the top (`$SITE_URL`, `$NET_PREFIX`, and the data paths if
+you changed them).
+
+**3. Create the virtual host from the template**
+
+The repo ships a minimal template, `website/domain.net.conf`. Copy it from the
+clone (not from the web folder) and edit it:
+
+```bash
+sudo cp /opt/APRS_NET/website/domain.net.conf /etc/apache2/sites-available/example.net.conf
+sudo nano /etc/apache2/sites-available/example.net.conf
+```
+
+Set `ServerName` to your domain and `DocumentRoot` to the folder from step 2
+(optionally add `ServerAlias www.example.net`; request only names that exist in
+DNS when running certbot). The template is also copied into the site folder in
+step 2 — remove that copy so it is not served:
+
+```bash
+sudo rm /var/www/html/mysite/domain.net.conf
+```
+
+**4. Enable the site and give Apache access to the bot data**
+
+```bash
+sudo a2ensite example.net
+sudo chmod -R g+rX /var/lib/pktnet      # or: sudo bash install.sh --web
+sudo usermod -aG pktnet www-data
+sudo apache2ctl configtest              # must print "Syntax OK"
+sudo systemctl restart apache2
+```
+
+Use **restart**, not reload, here: a reload does not make Apache pick up the new
+`pktnet` group of `www-data`.
+
+**5. Get the SSL certificate**
+
+```bash
+sudo certbot --apache -d example.net -d www.example.net
+```
+
+Certbot adds the HTTPS virtual host and the HTTP→HTTPS redirect for you. Renewal
+is automatic (a systemd timer installed with certbot); check it with:
+
+```bash
+sudo certbot renew --dry-run
+```
+
+**Troubleshooting**
+
+```bash
+sudo -u www-data ls /var/lib/pktnet/certs      # must list files, not "Permission denied"
+sudo tail -n 50 /var/log/apache2/error.log     # PHP / permission errors
+```
 
 ### Manual install
 
