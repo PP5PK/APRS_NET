@@ -6,10 +6,10 @@
 server = rotate.aprs.net
 port = 14580
 
-# Verified login identity for the connection. The passcode is derived from
-# the BASE callsign (PP5PK), so it is the same with or without the SSID.
+# Verified login identity for the connection. The passcode is derived
+# from the BASE callsign, so it is the same with or without the SSID.
 # Passwords can be obtained through the website https://aprs.dvbr.net.
-login_call = PP5PK-3
+login_call = YOUR_CALLSUGN_HERE
 passcode = 00000
 
 # The special net callsign users address their messages to.
@@ -54,7 +54,7 @@ paused_text  = PKTNET under maintenance, try again in a few minutes.
 # (matched by base call, SSID ignored). Leave empty to disable admin commands.
 #   Public (anyone): CHECK, HELP, STATUS, LAST, TIME, ME, RESEND, RESET
 #   Admin  (below): USERS, START, STOP, PAUSE, RESTART, EXTEND
-admin_calls = PP5MFA
+admin_calls = ADMIN_CALLSIGN
 
 # Callsigns to never respond to (automated APRS services), to avoid message
 # loops. Space/comma separated.
@@ -75,7 +75,7 @@ dedup_window_sec = 5
 # disable the room. Commands (to room_call): JOIN, LEAVE, WHO, HELP.
 room_call = PKTQSO
 # Drop members with no activity for this many days (0 = never drop).
-timeout_days = 3
+timeout_days = 0
 # Maximum members in the room.
 max_members = 60
 # Minimum seconds between a member's relayed messages (flood guard).
@@ -99,7 +99,7 @@ path = /var/lib/pktnet/pktnet.db
 # certificate, asks for an email, resolves the operator name from users.db
 # (with an interactive confirm/correct step), and renders a PDF.
 # enable = false keeps the whole feature off.
-enable = false
+enable = true
 # Where certificates, the name database and the CSV live.
 dir = /var/lib/pktnet/certs
 # Read-only SQLite name database: table users(callsign, name, city_state).
@@ -124,17 +124,15 @@ resend_min = 5
 # Email delivery of certificates over SMTP (e.g. Brevo). Off until enabled.
 # Domain pp5pk.net must be authenticated at your provider (SPF + DKIM) or the
 # messages will land in spam. Keep this file out of git - it holds the key.
-enable = false
+enable = true
 host = smtp-relay.brevo.com
 # 587 (STARTTLS) is the default and works on most hosts. If emails time out
 # (not an auth/IP error — just silence until the connection gives up), your
 # VPS provider is very likely blocking outbound port 587. Some VPS providers
 # block outbound 25/465/587 by default to fight spam abuse, which shows up
-# as emails timing out (silence, not an auth/IP error). Test quickly with:
-#   for port in 587 465 2525 25; do
-#     timeout 5 bash -c "echo > /dev/tcp/smtp-relay.brevo.com/$port" \
-#       && echo "Port $port: OPEN" || echo "Port $port: BLOCKED"
-#   done
+# as emails timing out (silence, not an auth/IP error).
+# Test quickly with the application named port_test.sh included here in
+# this project to find out which port to use, run "bash port_test.sh".
 # If only 2525 comes back open (a common pattern), set port = 2525 below —
 # it's Brevo's documented fallback and the bot handles it the same as 587
 # (STARTTLS). Port 465 (implicit TLS) also works if that's the one open.
