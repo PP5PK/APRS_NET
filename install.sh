@@ -13,7 +13,7 @@
 # preserved. Run from the project directory (the git clone).
 #
 # Usage:
-#   sudo ./install.sh [--dir DIR] [--no-deps] [--no-start] [-y] [-n|--dry-run]
+#   sudo ./install.sh [--dir DIR] [--no-deps] [--no-start] [--web] [-y] [-n|--dry-run]
 #
 set -euo pipefail
 
@@ -26,12 +26,15 @@ CONF_FILE="${CONF_DIR}/pktnet.conf"
 DATA_DIR="/var/lib/pktnet"
 BIN_DIR="/usr/local/bin"
 SVC_USER="pktnet"
+WEB_USER="www-data"   # web server user (Debian/Raspberry Pi OS Apache)
+WEB_SERVICE="apache2"
 
 INSTALL_DEPS=1
 START_SERVICE=1
 ASSUME_YES=0
 DRY_RUN=0
 DB_UPDATE=0
+WEB_ACCESS=0
 
 SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FRESH=0
@@ -57,6 +60,8 @@ Options:
   --dir DIR     Install code to DIR (default: ${INSTALL_DIR}).
   --no-deps     Skip installing python3-pil (needed for certificates).
   --no-start    Install/enable the service but do not start it now.
+  --web         Let the web server (${WEB_USER}) read ${DATA_DIR}, so the
+                participants page can show the data. Restarts ${WEB_SERVICE} if it is running.
   -y, --yes     Do not ask for confirmation.
   -n, --dry-run Show what would be done without changing anything.
   -h, --help    Show this help.
@@ -91,6 +96,7 @@ while [ $# -gt 0 ]; do
     --no-deps)  INSTALL_DEPS=0 ;;
     --db-update) DB_UPDATE=1 ;;
     --no-start) START_SERVICE=0 ;;
+    --web)      WEB_ACCESS=1 ;;
     -y|--yes)   ASSUME_YES=1 ;;
     -n|--dry-run) DRY_RUN=1 ;;
     -h|--help)  usage; exit 0 ;;
@@ -309,6 +315,29 @@ if command -v systemctl >/dev/null 2>&1; then
   fi
 else
   warn "systemctl not found; skipping service enable/start"
+fi
+
+# --- 9) web server access (optional, --web) ------------------------------- #
+# Lets the participants page (website/aprsnet_participants.php) read the bot
+# database and certificates under ${DATA_DIR}. It gives read access to everything
+# running as ${WEB_USER} on this machine, so it is opt-in.
+if [ "$WEB_ACCESS" -eq 1 ]; then
+  if getent passwd "${WEB_USER}" >/dev/null 2>&1 || [ "$DRY_RUN" -eq 1 ]; then
+    info "Granting ${WEB_USER} read access to ${DATA_DIR}"
+    run chmod -R g+rX "${DATA_DIR}"
+    # setgid on directories so files created later keep the ${SVC_USER} group
+    run find "${DATA_DIR}" -type d -exec chmod g+s {} +
+    run usermod -aG "${SVC_USER}" "${WEB_USER}"
+    if command -v systemctl >/dev/null 2>&1 \
+        && { systemctl is-active --quiet "${WEB_SERVICE}" 2>/dev/null || [ "$DRY_RUN" -eq 1 ]; }; then
+      info "Restarting ${WEB_SERVICE} (needed to pick up the new group)"
+      run systemctl restart "${WEB_SERVICE}"
+    else
+      warn "${WEB_SERVICE} is not running; restart your web server later so ${WEB_USER} gets the new group"
+    fi
+  else
+    warn "user ${WEB_USER} not found; skipping web access (is a web server installed?)"
+  fi
 fi
 
 # --- summary --------------------------------------------------------------- #
